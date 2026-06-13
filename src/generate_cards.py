@@ -18,6 +18,7 @@ from image_processor import (
     composite_card,
     composite_speaker_video_card,
     composite_sponsor_card,
+    speaker_display_name_for_card,
 )
 from models import SessionCard
 
@@ -50,7 +51,7 @@ def _speaker_video_filename(card: SessionCard) -> str:
         )
         start_at = datetime.datetime.now()
 
-    first_speaker = card.speakers[0].full_name if card.speakers else "unknown-speaker"
+    first_speaker = speaker_display_name_for_card(card)
     timestamp = start_at.strftime("%d-%m-%Y-%H_%M")
     return f"{timestamp}-{_slugify(first_speaker)}.png"
 

@@ -34,13 +34,17 @@ def fetch_session_cards(api_slug: str) -> list[SessionCard]:
 
     cards: list[SessionCard] = []
     for session_data in data.get("sessions", []):
-        if session_data.get("isServiceSession") or session_data.get("isPlenumSession"):
-            continue
-
         session_speakers = []
         for speaker_id in session_data.get("speakers", []):
             if speaker_id in speaker_lookup:
                 session_speakers.append(speaker_lookup[speaker_id])
+
+        # Keep keynote/plenary sessions when they have speakers, but skip breaks and
+        # other service sessions that do not represent a talk card.
+        if session_data.get("isServiceSession"):
+            continue
+        if session_data.get("isPlenumSession") and not session_speakers:
+            continue
 
         session_track = None
         for cat_item in session_data.get("categoryItems", []):

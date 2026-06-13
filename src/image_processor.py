@@ -100,6 +100,29 @@ _EMOJI_PATTERN = re.compile(
     "]+"
 )
 
+_HARDCODED_SPEAKER_NAMES_BY_TITLE: dict[str, str] = {
+    "Welcome Session": "Jonathan Vila & Nacho Cougil",
+    "🗣️ Closing Session": "Jonathan Vila & Nacho Cougil",
+}
+
+_HARDCODED_SPEAKER_NAMES_BY_START: dict[str, str] = {
+    "2026-06-16T09:45:00": "Jonathan Vila & Nacho Cougil",
+    "2026-06-17T17:00:00": "Jonathan Vila & Nacho Cougil",
+}
+
+
+def speaker_display_name_for_card(card: SessionCard) -> str:
+    override = _HARDCODED_SPEAKER_NAMES_BY_TITLE.get(card.talk_title)
+    if override:
+        return override
+
+    if card.starts_at:
+        override = _HARDCODED_SPEAKER_NAMES_BY_START.get(card.starts_at)
+        if override:
+            return override
+
+    return " & ".join(s.full_name for s in card.speakers[:2]) or "Unknown Speaker"
+
 
 def remove_background(image_bytes: bytes, session: any) -> Image.Image:
     output_bytes = remove(image_bytes, session=session)
@@ -237,7 +260,7 @@ def _parse_starts_at(starts_at: str | None) -> dt.datetime | None:
 
 
 def _render_video_text_block(draw: ImageDraw.ImageDraw, card: SessionCard, canvas_width: int) -> None:
-    speaker_name = card.speakers[0].full_name if card.speakers else "Unknown Speaker"
+    speaker_name = speaker_display_name_for_card(card)
     session_name = _strip_emojis(card.talk_title).strip()
 
     speaker_max_width = canvas_width - VIDEO_SPEAKER_TEXT_X - VIDEO_TEXT_RIGHT_MARGIN
@@ -363,7 +386,7 @@ def _render_text_block(draw: ImageDraw.ImageDraw, card: SessionCard, canvas_widt
         font_title = ImageFont.load_default()
 
     # Speaker names
-    names_text = " & ".join([s.full_name for s in card.speakers[:2]])
+    names_text = speaker_display_name_for_card(card)
 
     # Horizontal centering for names
     name_bbox = draw.textbbox((0, 0), names_text, font=font_name)

@@ -72,6 +72,7 @@ def rgba_test_image():
 def dummy_card_single():
     s1 = Speaker(id="u1", full_name=SPEAKER_ONE_NAME, profile_picture_url=SPEAKER_ONE_PIC)
     return SessionCard(
+        session_id="s1",
         talk_title="Single Talk",
         speakers=(s1,),
         track="Testing Track",
@@ -84,6 +85,7 @@ def dummy_card_dual():
     s1 = Speaker(id="u1", full_name=SPEAKER_ONE_NAME, profile_picture_url=SPEAKER_ONE_PIC)
     s2 = Speaker(id="u2", full_name="Speaker Two", profile_picture_url="https://example.com/p2.jpg")
     return SessionCard(
+        session_id="s2",
         talk_title="Dual Talk",
         speakers=(s1, s2),
         starts_at="2026-06-07T14:00:00Z",

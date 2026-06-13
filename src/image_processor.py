@@ -100,24 +100,15 @@ _EMOJI_PATTERN = re.compile(
     "]+"
 )
 
-_HARDCODED_SPEAKER_NAMES_BY_TITLE: dict[str, str] = {
-    "Welcome Session": "Jonathan Vila & Nacho Cougil",
-    "🗣️ Closing Session": "Jonathan Vila & Nacho Cougil",
-}
-
-_HARDCODED_SPEAKER_NAMES_BY_START: dict[str, str] = {
-    "2026-06-16T09:45:00": "Jonathan Vila & Nacho Cougil",
-    "2026-06-17T17:00:00": "Jonathan Vila & Nacho Cougil",
+_HARDCODED_SPEAKER_NAMES_BY_SESSION_ID: dict[str, str] = {
+    "900ea84a-15e3-4fb7-8682-7379041009bd": "Jonathan Vila & Nacho Cougil",
+    "1e108a6d-57c2-4549-acc1-f8f778fe2530": "Jonathan Vila & Nacho Cougil",
 }
 
 
 def speaker_display_name_for_card(card: SessionCard) -> str:
-    override = _HARDCODED_SPEAKER_NAMES_BY_TITLE.get(card.talk_title)
-    if override:
-        return override
-
-    if card.starts_at:
-        override = _HARDCODED_SPEAKER_NAMES_BY_START.get(card.starts_at)
+    if card.session_id:
+        override = _HARDCODED_SPEAKER_NAMES_BY_SESSION_ID.get(card.session_id)
         if override:
             return override
 

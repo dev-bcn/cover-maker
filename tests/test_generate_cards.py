@@ -71,12 +71,19 @@ def test_speaker_video_filename_falls_back_to_now(monkeypatch, dummy_card_single
     assert _speaker_video_filename(card) == "07-06-2026-09_45-speaker-one.png"
 
 
-@pytest.mark.parametrize("title", ["Welcome Session", "🗣️ Closing Session"])
-def test_speaker_video_filename_uses_hardcoded_keynote_hosts(title: str) -> None:
+@pytest.mark.parametrize(
+    "session_id",
+    [
+        "900ea84a-15e3-4fb7-8682-7379041009bd",
+        "1e108a6d-57c2-4549-acc1-f8f778fe2530",
+    ],
+)
+def test_speaker_video_filename_uses_hardcoded_keynote_hosts(session_id: str) -> None:
     from src.models import SessionCard, Speaker
 
     card = SessionCard(
-        talk_title=title,
+        session_id=session_id,
+        talk_title="Some other title",
         speakers=(
             Speaker(id="u1", full_name="Abdel Sghiouar", profile_picture_url=""),
         ),
@@ -99,6 +106,7 @@ def test_speaker_video_filename_uses_hardcoded_keynote_hosts_for_live_sessions(
     from src.models import SessionCard, Speaker
 
     card = SessionCard(
+        session_id="900ea84a-15e3-4fb7-8682-7379041009bd",
         talk_title=title,
         speakers=(Speaker(id="u1", full_name="Abdel Sghiouar", profile_picture_url=""),),
         starts_at=starts_at,
@@ -298,6 +306,7 @@ def test_process_pdfs_warns_on_missing_cards(tmp_path, monkeypatch, caplog, slug
     from src.models import SessionCard, Speaker
 
     card = SessionCard(
+        session_id="s3",
         talk_title="My Talk",
         speakers=(Speaker(id="1", full_name="Alice", profile_picture_url=""),),
         track="Test Track",

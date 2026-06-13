@@ -8,6 +8,10 @@ from models import SessionCard, Speaker, Sponsor
 logger = logging.getLogger(__name__)
 
 SESSIONIZE_BASE_URL = "https://sessionize.com/api/v2"
+_VIDEO_TEMPLATE_SERVICE_SESSION_IDS = {
+    "900ea84a-15e3-4fb7-8682-7379041009bd",
+    "1e108a6d-57c2-4549-acc1-f8f778fe2530",
+}
 
 
 def fetch_session_cards(api_slug: str) -> list[SessionCard]:
@@ -34,16 +38,16 @@ def fetch_session_cards(api_slug: str) -> list[SessionCard]:
 
     cards: list[SessionCard] = []
     for session_data in data.get("sessions", []):
+        session_id = session_data.get("id")
         session_speakers = []
         for speaker_id in session_data.get("speakers", []):
             if speaker_id in speaker_lookup:
                 session_speakers.append(speaker_lookup[speaker_id])
 
-        # Keep keynote/plenary sessions when they have speakers, but skip breaks and
-        # other service sessions that do not represent a talk card.
-        if session_data.get("isServiceSession"):
+        # Keep the two hardcoded opening/closing service sessions for video templates.
+        if session_data.get("isServiceSession") and session_id not in _VIDEO_TEMPLATE_SERVICE_SESSION_IDS:
             continue
-        if session_data.get("isPlenumSession") and not session_speakers:
+        if session_data.get("isPlenumSession") and not session_speakers and session_id not in _VIDEO_TEMPLATE_SERVICE_SESSION_IDS:
             continue
 
         session_track = None
@@ -52,9 +56,10 @@ def fetch_session_cards(api_slug: str) -> list[SessionCard]:
                 session_track = track_lookup[cat_item]
                 break
 
-        if session_speakers:
+        if session_speakers or session_id in _VIDEO_TEMPLATE_SERVICE_SESSION_IDS:
             cards.append(
                 SessionCard(
+                    session_id=session_id,
                     talk_title=session_data.get("title", ""),
                     speakers=tuple(session_speakers),
                     track=session_track,

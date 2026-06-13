@@ -11,6 +11,7 @@ class Speaker:
 
 @dataclass(frozen=True)
 class SessionCard:
+    session_id: str | None
     talk_title: str
     speakers: tuple[Speaker, ...]
     track: str | None = None

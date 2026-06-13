@@ -12,7 +12,7 @@ def test_fetch_returns_correct_cards(mock_sessionize_response: dict) -> None:
 
         cards = fetch_session_cards(api_slug)
 
-        assert len(cards) == 2  # Should skip service and plenum
+        assert len(cards) == 3  # Should skip service sessions, but keep plenum/keynote talks
         assert cards[0].talk_title == "Single Speaker Talk"
         assert len(cards[0].speakers) == 1
         assert cards[0].speakers[0].full_name == "Speaker One"
@@ -24,6 +24,10 @@ def test_fetch_returns_correct_cards(mock_sessionize_response: dict) -> None:
         assert cards[1].speakers[1].full_name == "Speaker Two"
         assert cards[1].starts_at == "2026-06-07T14:00:00Z"
 
+        assert cards[2].talk_title == "Plenum Talk"
+        assert len(cards[2].speakers) == 1
+        assert cards[2].speakers[0].full_name == "Speaker One"
+
 
 def test_fetch_skips_unconfirmed_speakers(mock_sessionize_response: dict) -> None:
     # If a session has a speaker not in the speaker lookup, it should be skipped
@@ -34,7 +38,7 @@ def test_fetch_skips_unconfirmed_speakers(mock_sessionize_response: dict) -> Non
     # Add a session with an unknown speaker
     mock_sessionize_response["sessions"].append(
         {
-            "id": "s5",
+            "id": "s6",
             "title": "Unknown Speaker Talk",
             "isServiceSession": False,
             "isPlenumSession": False,
@@ -46,7 +50,7 @@ def test_fetch_skips_unconfirmed_speakers(mock_sessionize_response: dict) -> Non
         rsps.add(responses.GET, url, json=mock_sessionize_response, status=200)
         cards = fetch_session_cards(api_slug)
 
-        assert len(cards) == 2
+        assert len(cards) == 3
 
 
 def test_fetch_sponsors(monkeypatch) -> None:

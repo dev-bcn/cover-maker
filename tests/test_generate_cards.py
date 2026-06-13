@@ -12,6 +12,7 @@ from src.generate_cards import (
     _slugify,
     _speaker_video_filename,
 )
+from src.image_processor import speaker_display_name_for_card
 
 
 def test_resolve_credentials_from_base64(monkeypatch, tmp_path) -> None:
@@ -70,12 +71,54 @@ def test_speaker_video_filename_falls_back_to_now(monkeypatch, dummy_card_single
     assert _speaker_video_filename(card) == "07-06-2026-09_45-speaker-one.png"
 
 
+@pytest.mark.parametrize("title", ["Welcome Session", "🗣️ Closing Session"])
+def test_speaker_video_filename_uses_hardcoded_keynote_hosts(title: str) -> None:
+    from src.models import SessionCard, Speaker
+
+    card = SessionCard(
+        talk_title=title,
+        speakers=(
+            Speaker(id="u1", full_name="Abdel Sghiouar", profile_picture_url=""),
+        ),
+        starts_at="2026-06-16T09:45:00",
+    )
+
+    assert _speaker_video_filename(card) == "16-06-2026-09_45-jonathan-vila-nacho-cougil.png"
+
+
+@pytest.mark.parametrize(
+    ("title", "starts_at"),
+    [
+        ("Open Sesame to the Monolith: Raiding the Legacy Cave with AI Agents", "2026-06-16T09:45:00"),
+        ("7 Ways You Can Build an Amazing Dev Career in the AI Era", "2026-06-17T17:00:00"),
+    ],
+)
+def test_speaker_video_filename_uses_hardcoded_keynote_hosts_for_live_sessions(
+    title: str, starts_at: str
+) -> None:
+    from src.models import SessionCard, Speaker
+
+    card = SessionCard(
+        talk_title=title,
+        speakers=(Speaker(id="u1", full_name="Abdel Sghiouar", profile_picture_url=""),),
+        starts_at=starts_at,
+    )
+
+    filename = _speaker_video_filename(card)
+    assert filename.endswith("jonathan-vila-nacho-cougil.png")
+
+
+def test_speaker_display_name_for_dual_speaker_card(dummy_card_dual) -> None:
+    assert speaker_display_name_for_card(dummy_card_dual) == "Speaker One & Speaker Two"
+
+
 def test_main_with_sessions(tmp_path, monkeypatch, dummy_card_single, dummy_card_dual) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SESSIONIZE_API_SLUG", "test-slug")
     monkeypatch.setattr("sys.argv", ["src/generate_cards.py"])
 
     import src.generate_cards
+    monkeypatch.setattr(src.generate_cards, "load_dotenv", lambda: None)
 
     cards = [dummy_card_single, dummy_card_dual]
     with mock.patch("src.generate_cards.fetch_session_cards", return_value=cards):
@@ -99,11 +142,13 @@ def test_main_with_sessions(tmp_path, monkeypatch, dummy_card_single, dummy_card
 def test_main_with_upload(tmp_path, monkeypatch, dummy_card_single) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SESSIONIZE_API_SLUG", "test-slug")
+    monkeypatch.delenv("GDRIVE_CREDENTIALS_BASE64", raising=False)
     monkeypatch.setenv("GDRIVE_CREDENTIALS_PATH", "fake-creds.json")
     monkeypatch.setenv("GDRIVE_FOLDER_ID", "fake-folder-id")
     monkeypatch.setattr("sys.argv", ["src/generate_cards.py", "--upload"])
 
     import src.generate_cards
+    monkeypatch.setattr(src.generate_cards, "load_dotenv", lambda: None)
 
     with mock.patch("src.generate_cards.fetch_session_cards", return_value=[dummy_card_single]):
         with mock.patch("src.generate_cards.new_session", return_value=None):
@@ -123,11 +168,13 @@ def test_main_with_upload(tmp_path, monkeypatch, dummy_card_single) -> None:
 def test_main_upload_failure_is_logged(tmp_path, monkeypatch, caplog, dummy_card_single) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SESSIONIZE_API_SLUG", "test-slug")
+    monkeypatch.delenv("GDRIVE_CREDENTIALS_BASE64", raising=False)
     monkeypatch.setenv("GDRIVE_CREDENTIALS_PATH", "fake-creds.json")
     monkeypatch.setenv("GDRIVE_FOLDER_ID", "fake-folder-id")
     monkeypatch.setattr("sys.argv", ["src/generate_cards.py", "--upload"])
 
     import src.generate_cards
+    monkeypatch.setattr(src.generate_cards, "load_dotenv", lambda: None)
 
     with mock.patch("src.generate_cards.fetch_session_cards", return_value=[dummy_card_single]):
         with mock.patch("src.generate_cards.new_session", return_value=None):
@@ -147,12 +194,13 @@ def test_main_upload_failure_is_logged(tmp_path, monkeypatch, caplog, dummy_card
 def test_main_upload_missing_credentials_is_logged(tmp_path, monkeypatch, caplog) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SESSIONIZE_API_SLUG", "test-slug")
-    monkeypatch.delenv("GDRIVE_CREDENTIALS_PATH", raising=False)
     monkeypatch.delenv("GDRIVE_CREDENTIALS_BASE64", raising=False)
+    monkeypatch.delenv("GDRIVE_CREDENTIALS_PATH", raising=False)
     monkeypatch.delenv("GDRIVE_FOLDER_ID", raising=False)
     monkeypatch.setattr("sys.argv", ["src/generate_cards.py", "--upload"])
 
     import src.generate_cards
+    monkeypatch.setattr(src.generate_cards, "load_dotenv", lambda: None)
 
     with mock.patch("src.generate_cards.fetch_session_cards", return_value=[]):
         with mock.patch("src.generate_cards.new_session", return_value=None):
@@ -168,6 +216,7 @@ def test_main_no_slug(tmp_path, monkeypatch, caplog) -> None:
     monkeypatch.setattr("sys.argv", ["src/generate_cards.py"])
 
     import src.generate_cards
+    monkeypatch.setattr(src.generate_cards, "load_dotenv", lambda: None)
 
     with caplog.at_level(logging.ERROR, logger="src.generate_cards"):
         src.generate_cards.main()
@@ -181,6 +230,7 @@ def test_main_fetch_error(tmp_path, monkeypatch, caplog) -> None:
     monkeypatch.setattr("sys.argv", ["src/generate_cards.py", "--speakers"])
 
     import src.generate_cards
+    monkeypatch.setattr(src.generate_cards, "load_dotenv", lambda: None)
 
     with mock.patch("src.generate_cards.fetch_session_cards", side_effect=Exception("API Error")):
         with mock.patch("src.generate_cards.new_session", return_value=None):
@@ -196,6 +246,7 @@ def test_sponsors_only_does_not_require_sessionize_slug(tmp_path, monkeypatch, c
     monkeypatch.setattr("sys.argv", ["src/generate_cards.py", "--sponsors"])
 
     import src.generate_cards
+    monkeypatch.setattr(src.generate_cards, "load_dotenv", lambda: None)
 
     with mock.patch("src.generate_cards.fetch_sponsors", return_value=[]) as mock_sponsors:
         src.generate_cards.main()

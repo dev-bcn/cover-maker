@@ -42,6 +42,13 @@ def mock_sessionize_response():
                 "isPlenumSession": True,
                 "speakers": ["u1"],
             },
+            {
+                "id": "s5",
+                "title": "Lunch Break",
+                "isServiceSession": False,
+                "isPlenumSession": True,
+                "speakers": [],
+            },
         ],
         "speakers": [
             {"id": "u1", "fullName": SPEAKER_ONE_NAME, "profilePicture": SPEAKER_ONE_PIC},

@@ -73,6 +73,25 @@ def test_upload_output_folder_update_existing(tmp_path, mock_google_drive):
     )
 
 
+def test_upload_output_folder_lists_all_drive_pages(tmp_path, mock_google_drive):
+    output_dir = tmp_path / "output"
+    output_dir.mkdir()
+    (output_dir / "card1.png").write_text("fake-data")
+
+    mock_service = mock_google_drive["service"]
+    mock_service.files().list().execute.side_effect = [
+        {"files": [{"id": "id-first", "name": "other.png"}], "nextPageToken": "page-2"},
+        {"files": [{"id": "id123", "name": "card1.png"}]},
+    ]
+
+    count = upload_output_folder("fake_creds.json", "fake_folder_id", output_dir)
+
+    assert count == 1
+    assert mock_service.files().update.call_count == 1
+    assert mock_service.files().create.call_count == 0
+    assert mock_service.files().list.call_count >= 2
+
+
 def test_upload_output_folder_recurses_into_subfolders(tmp_path, mock_google_drive):
     output_dir = tmp_path / "output"
     nested_dir = output_dir / "sessions"
@@ -103,6 +122,29 @@ def test_upload_output_folder_updates_existing_nested_file(tmp_path, mock_google
 
     assert count == 1
     mock_service.files().update.assert_called_once()
+
+
+def test_upload_output_folder_deletes_duplicate_drive_files(tmp_path, mock_google_drive):
+    output_dir = tmp_path / "output"
+    output_dir.mkdir()
+    (output_dir / "card1.png").write_text("fake-data")
+
+    mock_service = mock_google_drive["service"]
+    mock_service.files().list().execute.return_value = {
+        "files": [
+            {"id": "id123", "name": "card1.png"},
+            {"id": "id456", "name": "card1.png"},
+        ]
+    }
+
+    count = upload_output_folder("fake_creds.json", "fake_folder_id", output_dir)
+
+    assert count == 1
+    mock_service.files().update.assert_called_once()
+    mock_service.files().delete.assert_called_once_with(
+        fileId="id456",
+        supportsAllDrives=True,
+    )
 
 
 def test_upload_output_folder_auth_failure(tmp_path):

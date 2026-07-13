@@ -13,6 +13,33 @@ _UPLOAD_TYPES = [
 ]
 
 
+def _list_existing_files(service: any, folder_id: str) -> dict[str, list[str]]:
+    query = f"'{folder_id}' in parents and trashed = false"
+    existing_files: dict[str, list[str]] = {}
+    page_token: str | None = None
+
+    while True:
+        results = (
+            service.files()
+            .list(
+                q=query,
+                spaces="drive",
+                fields="nextPageToken, files(id, name)",
+                pageToken=page_token,
+                supportsAllDrives=True,
+                includeItemsFromAllDrives=True,
+            )
+            .execute()
+        )
+
+        for file_info in results.get("files", []):
+            existing_files.setdefault(file_info["name"], []).append(file_info["id"])
+
+        page_token = results.get("nextPageToken")
+        if not page_token:
+            return existing_files
+
+
 def upload_output_folder(
     credentials_path: str, folder_id: str, output_dir: Path = Path("output")
 ) -> int:
@@ -30,25 +57,20 @@ def upload_output_folder(
         logger.error("Failed to authenticate with Google Drive", exc_info=True)
         raise
 
-    query = f"'{folder_id}' in parents and trashed = false"
     try:
-        results = (
-            service.files()
-            .list(
-                q=query,
-                spaces="drive",
-                fields="files(id, name)",
-                supportsAllDrives=True,
-                includeItemsFromAllDrives=True,
-            )
-            .execute()
-        )
+        existing_files = _list_existing_files(service, folder_id)
     except Exception:
         logger.error("Failed to list files in Drive folder %s", folder_id, exc_info=True)
         raise
 
-    existing_files = {f["name"]: f["id"] for f in results.get("files", [])}
-    logger.info("Found %d existing file(s) in Drive folder", len(existing_files))
+    duplicate_count = sum(
+        len(file_ids) - 1 for file_ids in existing_files.values() if len(file_ids) > 1
+    )
+    logger.info(
+        "Found %d existing file name(s) in Drive folder (%d duplicate file(s))",
+        len(existing_files),
+        duplicate_count,
+    )
 
     upload_count = 0
     error_count = 0
@@ -67,11 +89,22 @@ def upload_output_folder(
 
             try:
                 if file_name in existing_files:
-                    file_id = existing_files[file_name]
+                    file_id = existing_files[file_name][0]
                     logger.info("Updating: %s (%.1f KB, ID=%s)", file_name, file_size_kb, file_id)
                     service.files().update(
                         fileId=file_id, media_body=media, supportsAllDrives=True
                     ).execute()
+
+                    duplicate_ids = existing_files[file_name][1:]
+                    for duplicate_id in duplicate_ids:
+                        logger.warning(
+                            "Deleting duplicate Drive file: %s (duplicate ID=%s)",
+                            file_name,
+                            duplicate_id,
+                        )
+                        service.files().delete(
+                            fileId=duplicate_id, supportsAllDrives=True
+                        ).execute()
                 else:
                     logger.info("Uploading new: %s (%.1f KB)", file_name, file_size_kb)
                     file_metadata = {"name": file_name, "parents": [folder_id]}

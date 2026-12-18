@@ -104,6 +104,7 @@ def test_fetch_sponsors(monkeypatch) -> None:
     url = f"https://www.devbcn.com/api/sponsors/{year}"
     mock_data = [
         {
+            "id": "sponsor-uuid-1",
             "name": "Edpuzzle",
             "category": "Premium Sponsor",
             "image": "https://www.devbcn.com/edpuzzle.svg",
@@ -130,6 +131,7 @@ def test_fetch_sponsors(monkeypatch) -> None:
         sponsors = fetch_sponsors(year)
 
         assert len(sponsors) == 1
+        assert sponsors[0].id == "sponsor-uuid-1"
         assert sponsors[0].name == "Edpuzzle"
         assert sponsors[0].category == "Premium Sponsor"
         assert sponsors[0].logo_url == "https://www.devbcn.com/edpuzzle.svg"

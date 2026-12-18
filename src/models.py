@@ -23,3 +23,4 @@ class Sponsor:
     name: str
     category: Literal["Premium Sponsor", "Regular Sponsor", "Technical Sponsor"]
     logo_url: str
+    id: str = ""

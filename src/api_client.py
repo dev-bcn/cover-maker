@@ -84,7 +84,8 @@ def fetch_sponsors(year: str = "2026") -> list[Sponsor]:
     else:
         logger.warning("API_AUTH_TOKEN is not set — request may be rejected")
 
-    url = f"https://www.devbcn.com/api/sponsors/{year}"
+    base_url = os.getenv("DEVBCN_API_BASE_URL", "https://www.devbcn.com").rstrip("/")
+    url = f"{base_url}/api/sponsors/{year}"
     logger.debug("GET %s", url)
     response = requests.get(url, headers=headers, timeout=30)
 
@@ -98,6 +99,7 @@ def fetch_sponsors(year: str = "2026") -> list[Sponsor]:
 
     sponsors = [
         Sponsor(
+            id=str(item.get("id", "")),
             name=item.get("name", ""),
             category=item.get("category", ""),
             logo_url=item.get("image", ""),

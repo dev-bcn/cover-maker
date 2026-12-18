@@ -21,6 +21,12 @@ from image_processor import (
     speaker_display_name_for_card,
 )
 from models import SessionCard
+from supabase_uploader import (
+    SupabaseManifestEntry,
+    load_manifest_files,
+    upload_cards_to_supabase,
+    write_manifest_file,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +100,11 @@ def main() -> None:
         help="Upload the generated cards to Google Drive after processing.",
     )
     parser.add_argument(
+        "--upload-supabase",
+        action="store_true",
+        help="Register and upload generated speaker/sponsor cards to DevBcn Supabase Storage.",
+    )
+    parser.add_argument(
         "--speakers",
         action="store_true",
         help="Generate speaker cards (default behavior if no flags are passed).",
@@ -135,7 +146,13 @@ def main() -> None:
         if not api_slug:
             logger.error("SESSIONIZE_API_SLUG is not set — cannot generate speaker cards")
             return
-        _process_speakers(api_slug, sessions_dir, video_templates_dir)
+        _process_speakers(
+            api_slug,
+            sessions_dir,
+            video_templates_dir,
+            edition=args.year,
+            output_dir=output_dir,
+        )
 
     if do_sponsors:
         _process_sponsors(args.year, output_dir)
@@ -165,8 +182,46 @@ def main() -> None:
         except Exception:
             logger.error("Google Drive upload failed", exc_info=True)
 
+    if args.upload_supabase:
+        api_base_url = os.getenv("DEVBCN_API_BASE_URL", "https://www.devbcn.com")
+        api_auth_token = os.getenv("API_AUTH_TOKEN", "")
+        if not api_auth_token:
+            logger.error("Supabase upload requires API_AUTH_TOKEN")
+            return
 
-def _process_speakers(api_slug: str, sessions_dir: Path, video_templates_dir: Path) -> None:
+        manifest_entries = load_manifest_files(output_dir)
+        logger.info(
+            "Uploading %d manifest card(s) to Supabase via %s",
+            len(manifest_entries),
+            api_base_url,
+        )
+        try:
+            summary = upload_cards_to_supabase(
+                manifest_entries,
+                api_base_url=api_base_url,
+                api_auth_token=api_auth_token,
+                output_dir=output_dir,
+            )
+            logger.info(
+                "Supabase upload complete — uploaded=%d skipped=%d failed=%d",
+                summary["uploaded"],
+                summary["skipped"],
+                summary["failed"],
+            )
+        except Exception:
+            logger.error("Supabase upload failed", exc_info=True)
+
+
+def _process_speakers(
+    api_slug: str,
+    sessions_dir: Path,
+    video_templates_dir: Path,
+    edition: str | None = None,
+    output_dir: Path | None = None,
+) -> None:
+    resolved_edition = edition or str(datetime.date.today().year)
+    resolved_output_dir = output_dir or sessions_dir.parent
+    manifest_entries: list[SupabaseManifestEntry] = []
     logger.info("Fetching sessions from Sessionize (slug=REDACTED)")
     try:
         cards = fetch_session_cards(api_slug)
@@ -227,6 +282,29 @@ def _process_speakers(api_slug: str, sessions_dir: Path, video_templates_dir: Pa
             logger.error("Error generating card for: %s", card.talk_title, exc_info=True)
             errors += 1
 
+        if card.session_id and card.speakers:
+            if output_path_rm.exists():
+                manifest_entries.append(
+                    SupabaseManifestEntry(
+                        edition=resolved_edition,
+                        asset_kind="speaker_card",
+                        source_ref=card.session_id,
+                        variant="cutout",
+                        file_path=str(output_path_rm),
+                    )
+                )
+            if output_path_bg.exists():
+                manifest_entries.append(
+                    SupabaseManifestEntry(
+                        edition=resolved_edition,
+                        asset_kind="speaker_card",
+                        source_ref=card.session_id,
+                        variant="circle",
+                        file_path=str(output_path_bg),
+                    )
+                )
+
+    write_manifest_file(resolved_output_dir / "speakers-manifest.json", manifest_entries)
     logger.info(
         "Speaker cards complete — generated=%d skipped=%d errors=%d",
         generated,
@@ -317,6 +395,7 @@ def _process_sponsors(year: str, output_dir: Path) -> None:
         return
 
     skipped = generated = errors = 0
+    manifest_entries: list[SupabaseManifestEntry] = []
 
     for i, sponsor in enumerate(sponsors, 1):
         safe_name = _slugify(sponsor.name)
@@ -325,6 +404,16 @@ def _process_sponsors(year: str, output_dir: Path) -> None:
         if output_path.exists():
             logger.debug("  Skipped (exists): %s", output_path.name)
             skipped += 1
+            if sponsor.id:
+                manifest_entries.append(
+                    SupabaseManifestEntry(
+                        edition=year,
+                        asset_kind="sponsor_card",
+                        source_ref=sponsor.id,
+                        variant="sponsor",
+                        file_path=str(output_path),
+                    )
+                )
             continue
 
         logger.info("[%d/%d] Generating sponsor card: %s", i, len(sponsors), sponsor.name)
@@ -334,6 +423,16 @@ def _process_sponsors(year: str, output_dir: Path) -> None:
                 result_img.save(output_path)
                 logger.info("  Saved: %s", output_path.name)
                 generated += 1
+                if sponsor.id:
+                    manifest_entries.append(
+                        SupabaseManifestEntry(
+                            edition=year,
+                            asset_kind="sponsor_card",
+                            source_ref=sponsor.id,
+                            variant="sponsor",
+                            file_path=str(output_path),
+                        )
+                    )
             else:
                 logger.warning("  No output produced for sponsor: %s", sponsor.name)
                 errors += 1
@@ -341,6 +440,7 @@ def _process_sponsors(year: str, output_dir: Path) -> None:
             logger.error("Error generating sponsor card: %s", sponsor.name, exc_info=True)
             errors += 1
 
+    write_manifest_file(output_dir / "sponsors-manifest.json", manifest_entries)
     logger.info(
         "Sponsor cards complete — generated=%d skipped=%d errors=%d",
         generated,

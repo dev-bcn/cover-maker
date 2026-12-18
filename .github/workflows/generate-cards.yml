@@ -89,7 +89,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: sponsor-configs
-          path: output/sponsor-*.png
+          path: |
+            output/sponsor-*.png
+            output/sponsors-manifest.json
           if-no-files-found: ignore
 
   finalize:
@@ -129,10 +131,12 @@ jobs:
         env:
           GDRIVE_CREDENTIALS_BASE64: ${{ secrets.GDRIVE_CREDENTIALS_BASE64 }}
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          API_AUTH_TOKEN: ${{ secrets.API_AUTH_TOKEN }}
         run: |
           missing=()
           [ -z "$GDRIVE_CREDENTIALS_BASE64" ] && missing+=("GDRIVE_CREDENTIALS_BASE64")
           [ -z "$GDRIVE_FOLDER_ID" ] && missing+=("GDRIVE_FOLDER_ID")
+          [ -z "$API_AUTH_TOKEN" ] && missing+=("API_AUTH_TOKEN")
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Missing required secrets: ${missing[*]}"
             exit 1
@@ -150,7 +154,9 @@ jobs:
           SESSIONIZE_API_SLUG: ${{ secrets.SESSIONIZE_API_SLUG }}
           GDRIVE_CREDENTIALS_PATH: /tmp/gdrive-creds.json
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
-        run: uv run python src/generate_cards.py --pdf --upload
+          API_AUTH_TOKEN: ${{ secrets.API_AUTH_TOKEN }}
+          DEVBCN_API_BASE_URL: ${{ vars.DEVBCN_API_BASE_URL || 'https://www.devbcn.com' }}
+        run: uv run python src/generate_cards.py --pdf --upload --upload-supabase
 
       - name: Cleanup credentials
         if: always()
